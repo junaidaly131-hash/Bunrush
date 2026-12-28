@@ -1,0 +1,84 @@
+name: Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  malware-scan:
+    name: Malware & Virus Scan (ClamAV)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install and update ClamAV
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --stdout || true
+
+      - name: Scan repository for malware and viruses
+        run: |
+          clamscan -r --infected --exclude-dir="^\.git" .
+
+  secret-scan:
+    name: Secret & Token Leak Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  supply-chain-and-code-scan:
+    name: Supply Chain & Suspicious Code Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Run static malware & suspicious pattern check
+        run: node scripts/security-check.mjs
+
+      - name: Install dependencies safely (ignore lifecycle scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Audit npm dependencies (high & critical)
+        run: npm audit --audit-level=high
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+  security-gate:
+    name: Security Gate
+    runs-on: ubuntu-latest
+    needs:
+      - malware-scan
+      - secret-scan
+      - supply-chain-and-code-scan
+    steps:
+      - name: All security checks passed
+        run: echo "Security Gate passed: no malware, viruses, leaked secrets, or high-severity vulnerabilities detected."

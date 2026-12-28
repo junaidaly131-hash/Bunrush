@@ -1,3 +1,5 @@
+"use client";
+
 import {
   useCallback,
   useLayoutEffect,
@@ -7,82 +9,21 @@ import {
 } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { burgers } from "@/lib/menu";
+import {
+  recipes,
+  recipeStartOffsets,
+  recipeWidths,
+} from "@/data/recipes";
 
-// The three vertical coordinates are percentages of the same stage. The entire
-// layer wrapper moves, so changing the image width never changes its anchor.
-type Layer = [
-  asset: string,
-  width: number,
-  first: number,
-  open: number,
-  finish: number,
-  insert?: number,
-];
-const recipes: Layer[][] = [
-  [
-    ["base", 0.94, 79, 94, 82],
-    ["lettuce", 1.03, 69, 80, 73],
-    ["beef", 1, 61, 66, 63],
-    ["cheddar", 1, 48, 51, 50],
-    ["onions", 0.94, 39, 37, 40, 0.41],
-    ["pickles", 0.96, 36, 24.5, 35, 0.52],
-    ["top", 0.95, 28, 7, 21],
-  ],
-  [
-    ["base", 0.94, 72, 92, 79],
-    ["lettuce", 1.03, 65, 74, 68, 0.4],
-    ["fillet", 1.03, 53, 53, 53],
-    ["mayo", 0.91, 41, 31, 37, 0.53],
-    ["top", 0.96, 30, 10, 23],
-  ],
-  [
-    ["base", 0.94, 71, 90, 78],
-    ["bbqpatty", 1, 54, 66, 62],
-    ["rings", 0.98, 44, 40, 44, 0.44],
-    ["top", 0.96, 34, 12, 22],
-  ],
-];
-const core = [
-  [
-    "Double beef",
-    "Two patties hit the hot grill. Cheddar melts over the crisp edges.",
-  ],
-  [
-    "Spicy bite",
-    "Spicy sauce clings to every ridge of the crispy chicken fillet.",
-  ],
-  ["Smoky beef", "A glossy coat of smoky BBQ sauce goes over the beef."],
-];
-const toppings = [
-  [
-    "Fresh crunch",
-    "Red onion slides in, followed by a layer of tangy pickles.",
-  ],
-  [
-    "Cool crunch",
-    "A bed of fresh lettuce and a layer of mayo cool down the heat.",
-  ],
-  [
-    "Extra crunch",
-    "Two golden onion rings land between the beef and the toasted bun.",
-  ],
-];
-export function storyText(index: number, step: number) {
-  const b = burgers[index];
-  const [title, desc] =
-    step === 1 ? core[index] : step === 2 ? toppings[index] : [b.name, b.desc];
-  return {
-    title,
-    desc,
-    tag: [
-      b.tag,
-      index === 1 ? "Fried chicken" : "On the grill",
-      "The toppings",
-      "All stacked up",
-    ][step],
-  };
-}
+const GARNISH_DRIFT = [
+  [-16, 75, -40, -185],
+  [18, -96, 4, 74],
+  [-30, 64, -63, 232],
+  [0, 170, 52, -172],
+  [-43, -186, -26, 193],
+  [33, 157, 75, -206],
+  [84, 190, 105, 284],
+] as const;
 
 export function useBurgerStory(
   root: RefObject<HTMLElement | null>,
@@ -92,17 +33,21 @@ export function useBurgerStory(
   const progress = useRef(0);
   const [playing, setPlaying] = useState(false);
   const player = useRef<ReturnType<typeof gsap.to> | null>(null);
+  const opening = useRef<ReturnType<typeof gsap.timeline> | null>(null);
+
   const stop = useCallback(() => {
     player.current?.kill();
     player.current = null;
     setPlaying(false);
   }, []);
-  const opening = useRef<ReturnType<typeof gsap.timeline> | null>(null);
+
   useLayoutEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
-    const stage = root.current!;
-    const track = stage.parentElement!;
+    const stage = root.current;
+    if (!stage || !stage.parentElement) return;
+    const track = stage.parentElement;
     const mm = gsap.matchMedia();
+
     mm.add(
       {
         motion: "(prefers-reduced-motion: no-preference)",
@@ -122,17 +67,14 @@ export function useBurgerStory(
           stage.querySelectorAll<HTMLElement>(".food-layer"),
         );
         const recipe = recipes[current];
-        const start = [
-          [83, 73, 62, 46, 22],
-          [80, 52, 23],
-          [76, 54, 28],
-        ][current];
+        const start = recipeStartOffsets[current];
         const stack = stage.querySelector<HTMLElement>(".burger-stack")!;
         const initial = layers.filter((_, i) => !recipe[i][5]);
         const depth = portrait ? 0.9 : short ? 0.82 : 0.87;
-        const width = [0.465, 0.565, 0.62][current];
+        const width = recipeWidths[current];
         let last = -1;
         let index = 0;
+
         const update = (p: number) => {
           progress.current = p;
           const next = p < 0.255 ? 0 : p < 0.44 ? 1 : p < 0.835 ? 2 : 3;
@@ -141,6 +83,7 @@ export function useBurgerStory(
             last = next;
           }
         };
+
         gsap.set(stack, { visibility: "visible" });
         const tl = gsap.timeline({
           paused: true,
@@ -149,9 +92,7 @@ export function useBurgerStory(
             update(this.progress());
           },
         });
-        // A full-screen stage moves in depth while the individual pieces
-        // translate relative to the camera. The timed and manual versions
-        // both render from this same reversible timeline.
+
         tl.fromTo(
           ".story-meter",
           { scaleX: 0 },
@@ -208,6 +149,7 @@ export function useBurgerStory(
             0.24,
           )
           .to(".chapter", { opacity: 0, scale: 1.08, duration: 0.112 }, 0.718);
+
         layers.forEach((layer, i) => {
           const [name, , first, open, finish, insert] = recipe[i];
           const side = i % 2 === 0 ? -1 : 1;
@@ -218,10 +160,9 @@ export function useBurgerStory(
             rotation: name === "top" ? -4 : name === "base" ? 2.5 : side * 2.3,
             scale: width,
           };
+
           if (insert) {
             const fly = insert - 0.032;
-            // Drop in from above, then bank towards the centre. Each topping
-            // lands at a different time, with a small recoil.
             tl.fromTo(
               layer,
               {
@@ -254,8 +195,8 @@ export function useBurgerStory(
               )
               .to(layer, { yPercent: open - 50, duration: 0.028 }, fly + 0.193);
           } else {
-            const j = index++,
-              fraction = j / (initial.length - 1);
+            const j = index++;
+            const fraction = j / (initial.length - 1);
             tl.fromTo(
               layer,
               {
@@ -282,6 +223,7 @@ export function useBurgerStory(
                 0.202 + fraction * 0.025,
               );
           }
+
           const close = 0.71 + (0.045 * i) / (recipe.length - 1);
           tl.to(
             layer,
@@ -295,6 +237,7 @@ export function useBurgerStory(
             close,
           ).to(layer, { yPercent: finish - 50, duration: 0.022 }, close + 0.14);
         });
+
         tl.fromTo(
           ".hero-product",
           { opacity: 0, scale: 0.95 },
@@ -320,21 +263,11 @@ export function useBurgerStory(
           )
           .to(".ground", { scaleX: 0.65, opacity: 0.55, duration: 0.2 }, 0.21)
           .to(".ground", { scaleX: 1, opacity: 1, duration: 0.18 }, 0.73);
-        // The outer ingredients sweep across the whole viewport, keeping the
-        // centre clear for the larger spread and the two side captions.
-        const drift = [
-          [-16, 75, -40, -185],
-          [18, -96, 4, 74],
-          [-30, 64, -63, 232],
-          [0, 170, 52, -172],
-          [-43, -186, -26, 193],
-          [33, 157, 75, -206],
-          [84, 190, 105, 284],
-        ];
+
         stage
           .querySelectorAll<HTMLElement>(".garnish")
           .forEach((element, i) => {
-            const [rest, spin, dx, dy] = drift[i];
+            const [rest, spin, dx, dy] = GARNISH_DRIFT[i];
             tl.to(
               element,
               {
@@ -370,6 +303,7 @@ export function useBurgerStory(
                 0.736,
               );
           });
+
         const trigger = ScrollTrigger.create({
           trigger: track,
           start: "top top",
@@ -381,8 +315,6 @@ export function useBurgerStory(
         tl.progress(trigger.progress);
         update(trigger.progress);
 
-        // The initial fall is a child transform so the scroll track can
-        // already be moving while the last bun is landing.
         const drop = gsap.timeline({ paused: true });
         opening.current = drop;
         initial.forEach((layer, i) => {
@@ -422,8 +354,10 @@ export function useBurgerStory(
           { scale: 1, duration: 0.21 },
           0.85,
         );
+
         if (window.scrollY < 2) drop.play();
         else drop.progress(1);
+
         const interrupt = () => {
           stop();
           if (drop.isActive()) drop.timeScale(3);
@@ -439,16 +373,19 @@ export function useBurgerStory(
               "End",
               " ",
             ].includes(e.key)
-          )
+          ) {
             interrupt();
+          }
         };
         const cancelLink = (e: Event) => {
           if ((e.target as Element).closest("a")) interrupt();
         };
+
         window.addEventListener("wheel", interrupt, { passive: true });
         window.addEventListener("touchmove", interrupt, { passive: true });
         window.addEventListener("keydown", onKey);
         stage.addEventListener("click", cancelLink);
+
         return () => {
           opening.current = null;
           window.removeEventListener("wheel", interrupt);
@@ -461,19 +398,22 @@ export function useBurgerStory(
     );
     return () => mm.revert();
   }, [root, current, stop]);
+
   useLayoutEffect(
     () => () => {
       player.current?.kill();
     },
     [],
   );
+
   function togglePlay() {
     if (player.current) {
       stop();
       return;
     }
-    const stage = root.current!,
-      track = stage.parentElement!;
+    const stage = root.current;
+    if (!stage || !stage.parentElement) return;
+    const track = stage.parentElement;
     const origin = window.scrollY + track.getBoundingClientRect().top;
     const distance = track.offsetHeight - stage.offsetHeight;
     const restart = progress.current > 0.825;
@@ -481,6 +421,7 @@ export function useBurgerStory(
       ? 0
       : Math.min(1, Math.max(0, (window.scrollY - origin) / distance));
     const state = { t: start };
+
     if (restart) {
       window.scrollTo({ top: origin, behavior: "instant" });
       opening.current?.timeScale(1).restart();
@@ -499,38 +440,27 @@ export function useBurgerStory(
       onComplete: stop,
     });
   }
+
   function advance() {
     stop();
-    const el = root.current!;
-    const track = el.parentElement!;
+    const el = root.current;
+    if (!el || !el.parentElement) return;
+    const track = el.parentElement;
     const max = track.offsetHeight - el.offsetHeight;
     const next =
       step === 3
         ? undefined
         : [0.2, 0.4, 0.68, 0.95].find((p) => p > progress.current + 0.018);
-    if (max <= 1 || next === undefined)
+
+    if (max <= 1 || next === undefined) {
       document.getElementById("menu")?.scrollIntoView();
-    else
+    } else {
       window.scrollTo({
         top: window.scrollY + track.getBoundingClientRect().top + max * next,
         behavior: "smooth",
       });
+    }
   }
+
   return { step, advance, playing, togglePlay, stop };
-}
-export function BurgerStack({ current }: { current: number }) {
-  return (
-    <div className="burger-stack" aria-hidden="true">
-      {recipes[current].map(([asset, width]) => (
-        <div key={asset} className="food-layer">
-          <img
-            alt=""
-            draggable="false"
-            src={"/stack/" + asset + ".webp"}
-            style={{ width: width * 100 + "%" }}
-          />
-        </div>
-      ))}
-    </div>
-  );
 }

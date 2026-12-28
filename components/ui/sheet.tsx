@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { Icons } from "@/components/icons";
 import { cn } from "@/lib/utils";
 const Sheet = SheetPrimitive.Root;
 const SheetTitle = SheetPrimitive.Title;
@@ -28,7 +28,7 @@ function SheetContent({
           className="absolute top-5 right-5 flex size-11 items-center justify-center rounded-full hover:bg-black/5"
           aria-label="Close"
         >
-          <X />
+          <Icons.X />
         </SheetClose>
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>
